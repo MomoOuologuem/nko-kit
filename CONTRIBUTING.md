@@ -21,7 +21,7 @@ npm test
 
 1. Créez une branche.
 2. Ajoutez un test pour chaque changement de comportement.
-3. Vérifiez que `npm test` et `npm run build` passent.
+3. Vérifiez que `npm test`, `npm run build` et `npm run test:dist` passent.
 4. Ouvrez une pull request en expliquant le changement.
 
 ## Langue

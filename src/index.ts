@@ -5,9 +5,12 @@ export {
   normalizeNko,
   stripDiacritics,
   stripTones,
+  textDirection,
   toLatinDigits,
   toNkoDigits,
+  type TextDirection,
 } from "./text.js";
+export { searchKey } from "./search.js";
 export {
   toLatin,
   toLatinDetailed,

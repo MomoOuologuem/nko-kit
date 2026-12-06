@@ -5,6 +5,29 @@ import type { Warning } from "./toLatin.js";
 export interface ToNkoOptions {
   /** Convert 0-9 to N'Ko digits. Default true. */
   digits?: boolean;
+  /**
+   * Drop a repeated vowel the way N'Ko writing does: when two adjacent
+   * consonants are followed by the same vowel, the vowel after the first
+   * consonant is not written ("bolo" → ߓߟߏ). Default false.
+   *
+   * Source: Richard Ishida, N'Ko orthography notes, "Vowel absence",
+   * https://r12a.github.io/scripts/nkoo/nqo.html. The rule does not apply
+   * when the two consonants are the same ("fafa" → ߝߊߝߊ). The source says
+   * nothing about tones, nasal vowels, long vowels or chains, so in those
+   * cases the vowel is kept: nasal or long vowels, different tones, a tone
+   * given on only one of the two vowels, and a vowel whose following
+   * syllable already lost its own. When neither vowel has a tone, the
+   * vowel is dropped with a warning, because the two tones could differ.
+   */
+  elideVowels?: boolean;
+  /**
+   * Read the older Latin spellings è for ɛ and ò for ɔ. A grave accent on
+   * e or o then marks the vowel, not a low tone. Default false.
+   *
+   * Source: An ka taa, "Bambara's Latin Alphabet", notes 8 and 9,
+   * https://kalan.ankataa.com/bambara-beg/grammar-i/bambaras-latin-alphabet.
+   */
+  legacyLatin?: boolean;
 }
 
 export interface ToNkoResult {
@@ -18,66 +41,107 @@ export interface ToNkoResult {
 }
 
 const LATIN_VOWELS: Readonly<Record<string, string>> = {
-  a: "\u07CA",
-  e: "\u07CB",
-  i: "\u07CC",
-  "ɛ": "\u07CD",
-  u: "\u07CE",
-  o: "\u07CF",
-  "ɔ": "\u07D0",
+  a: "ߊ",
+  e: "ߋ",
+  i: "ߌ",
+  "ɛ": "ߍ",
+  u: "ߎ",
+  o: "ߏ",
+  "ɔ": "ߐ",
 };
 
 const LATIN_CONSONANTS: Readonly<Record<string, string>> = {
-  b: "\u07D3",
-  p: "\u07D4",
-  t: "\u07D5",
-  j: "\u07D6",
-  c: "\u07D7",
-  d: "\u07D8",
-  r: "\u07D9",
-  s: "\u07DB",
-  g: "\u07DC",
-  f: "\u07DD",
-  k: "\u07DE",
-  l: "\u07DF",
-  m: "\u07E1",
-  "ɲ": "\u07E2",
-  n: "\u07E3",
-  h: "\u07E4",
-  w: "\u07E5",
-  y: "\u07E6",
+  b: "ߓ",
+  p: "ߔ",
+  t: "ߕ",
+  j: "ߖ",
+  c: "ߗ",
+  d: "ߘ",
+  r: "ߙ",
+  s: "ߛ",
+  g: "ߜ",
+  f: "ߝ",
+  k: "ߞ",
+  l: "ߟ",
+  m: "ߡ",
+  "ɲ": "ߢ",
+  n: "ߣ",
+  h: "ߤ",
+  w: "ߥ",
+  y: "ߦ",
 };
 
 const PUNCT: Readonly<Record<string, string>> = {
-  ",": "\u07F8",
-  "!": "\u07F9",
-  "?": "\u061F",
-  ";": "\u061B",
+  ",": "߸",
+  "!": "߹",
+  "?": "؟",
+  ";": "؛",
 };
 
+const GRAVE = "̀";
+
 const ACCENT_TONES: Readonly<Record<string, Tone>> = {
-  "\u0301": "high",
-  "\u0300": "low",
-  "\u030C": "rising",
-  "\u0302": "falling",
+  "́": "high",
+  [GRAVE]: "low",
+  "̌": "rising",
+  "̂": "falling",
 };
 
 const SHORT_MARKS: Readonly<Record<Tone, string>> = {
-  high: "\u07EB",
-  low: "\u07EC",
-  rising: "\u07ED",
+  high: "߫",
+  low: "߬",
+  rising: "߭",
   falling: "", // short falling is the unmarked form
 };
 
 const LONG_MARKS: Readonly<Record<Tone, string>> = {
-  high: "\u07EF",
-  low: "\u07F0",
-  rising: "\u07F1",
-  falling: "\u07EE",
+  high: "߯",
+  low: "߰",
+  rising: "߱",
+  falling: "߮",
 };
 
 const isVowel = (c: string | undefined) => c !== undefined && c in LATIN_VOWELS;
 const isLetter = (c: string | undefined) => c !== undefined && /\p{L}/u.test(c);
+
+type Unit =
+  | { kind: "consonant"; nko: string }
+  | {
+      kind: "vowel";
+      latin: string;
+      tone: Tone | undefined;
+      long: boolean;
+      nasal: boolean;
+      /** Position in the NFC source, for warnings. */
+      index: number;
+      dropped: boolean;
+    }
+  | { kind: "text"; nko: string };
+
+/**
+ * Applies the repeated-vowel rule (see ToNkoOptions.elideVowels). Works
+ * from the end so that a vowel is only dropped before a vowel that stays.
+ */
+function dropRepeatedVowels(units: Unit[], warnings: Warning[]): void {
+  for (let k = units.length - 4; k >= 0; k--) {
+    const c1 = units[k];
+    const v1 = units[k + 1];
+    const c2 = units[k + 2];
+    const v2 = units[k + 3];
+    if (c1?.kind !== "consonant" || v1?.kind !== "vowel") continue;
+    if (c2?.kind !== "consonant" || v2?.kind !== "vowel") continue;
+    if (c1.nko === c2.nko || v1.latin !== v2.latin || v2.dropped) continue;
+    if (v1.long || v2.long || v1.nasal || v2.nasal || v1.tone !== v2.tone) continue;
+    v1.dropped = true;
+    if (v1.tone === undefined) {
+      warnings.push({
+        index: v1.index,
+        char: v1.latin,
+        message: "Vowel dropped assuming both syllables have the same tone: check.",
+      });
+    }
+  }
+}
 
 /**
  * Latin Bambara → N'Ko, assisted mode.
@@ -85,14 +149,13 @@ const isLetter = (c: string | undefined) => c !== undefined && /\p{L}/u.test(c);
  * Everyday Latin Bambara does not write tones, but N'Ko must. Tones
  * given as accents (á à ǎ â) are converted; every other vowel is left
  * unmarked and counted in `missingTones` so a person can finish the job.
- * All vowels are written in full (the N'Ko rule that drops a repeated
- * vowel is not applied yet).
+ * All vowels are written in full unless `elideVowels` is set.
  */
 export function toNkoDetailed(
   source: string,
   options: ToNkoOptions = {},
 ): ToNkoResult {
-  const opts = { digits: true, ...options };
+  const opts = { digits: true, elideVowels: false, legacyLatin: false, ...options };
   // Work on decomposed, lower-case text so accents can be read as tone
   // marks, but remember where each piece came from in the NFC text so
   // warning indices match what toLatinDetailed reports.
@@ -105,8 +168,7 @@ export function toNkoDetailed(
     }
   });
   const warnings: Warning[] = [];
-  let missingTones = 0;
-  let out = "";
+  const units: Unit[] = [];
 
   const readTone = (i: number): [Tone | undefined, number] => {
     let tone: Tone | undefined;
@@ -117,18 +179,30 @@ export function toNkoDetailed(
     return [tone, i];
   };
 
+  /** The Latin vowel letter at i and the index after it, if there is one. */
+  const readVowel = (i: number): [string, number] | undefined => {
+    const c = chars[i];
+    if (c === undefined || !isVowel(c)) return undefined;
+    if (opts.legacyLatin && (c === "e" || c === "o") && chars[i + 1] === GRAVE) {
+      return [c === "e" ? "ɛ" : "ɔ", i + 2];
+    }
+    return [c, i + 1];
+  };
+
   let i = 0;
   while (i < chars.length) {
     const c = chars[i]!;
     const prev = chars[i - 1];
 
-    if (isVowel(c)) {
-      const start = i;
-      let [tone, j] = readTone(i + 1);
+    const vowel = readVowel(i);
+    if (vowel) {
+      const [latin, afterLetter] = vowel;
+      let [tone, j] = readTone(afterLetter);
       let long = false;
-      if (chars[j] === c) {
+      const second = readVowel(j);
+      if (second && second[0] === latin) {
         long = true;
-        const [tone2, k] = readTone(j + 1);
+        const [tone2, k] = readTone(second[1]);
         tone = tone ?? tone2;
         j = k;
       }
@@ -137,19 +211,7 @@ export function toNkoDetailed(
         nasal = true;
         j++;
       }
-      let mark = "";
-      if (tone) mark = long ? LONG_MARKS[tone] : SHORT_MARKS[tone];
-      else {
-        missingTones++;
-        if (long) {
-          warnings.push({
-            index: origin[start]!,
-            char: c,
-            message: "Long vowel without a tone: the tone mark must be added by hand.",
-          });
-        }
-      }
-      out += LATIN_VOWELS[c] + (nasal ? NASALIZATION : "") + mark;
+      units.push({ kind: "vowel", latin, tone, long, nasal, index: origin[i]!, dropped: false });
       i = j;
       continue;
     }
@@ -157,46 +219,46 @@ export function toNkoDetailed(
     // Syllabic n: a word-initial n before a consonant, or n alone.
     if (c === "n" && !isLetter(prev) && !isVowel(chars[i + 1]) && chars[i + 1] !== "y") {
       const [tone, j] = readTone(i + 1);
-      out += SYLLABIC_N + (tone ? SHORT_MARKS[tone] : "");
+      units.push({ kind: "text", nko: SYLLABIC_N + (tone ? SHORT_MARKS[tone] : "") });
       i = j;
       continue;
     }
 
     const two = c + (chars[i + 1] ?? "");
     if (two === "ny" && isVowel(chars[i + 2])) {
-      out += "\u07E2";
+      units.push({ kind: "consonant", nko: "ߢ" });
       i += 2;
       continue;
     }
     if (two === "rr") {
-      out += "\u07DA";
+      units.push({ kind: "consonant", nko: "ߚ" });
       i += 2;
       continue;
     }
     if (two === "gb") {
-      out += "\u07DC";
+      units.push({ kind: "consonant", nko: "ߜ" });
       i += 2;
       continue;
     }
     if (two === "sh") {
-      warnings.push({ index: origin[i]!, char: "sh", message: "'sh' written as \u07DB (s): check." });
-      out += "\u07DB";
+      warnings.push({ index: origin[i]!, char: "sh", message: "'sh' written as ߛ (s): check." });
+      units.push({ kind: "consonant", nko: "ߛ" });
       i += 2;
       continue;
     }
     if (c === "ŋ") {
-      warnings.push({ index: origin[i]!, char: c, message: "'ŋ' written as \u07D2: check." });
-      out += SYLLABIC_N;
+      warnings.push({ index: origin[i]!, char: c, message: "'ŋ' written as ߒ: check." });
+      units.push({ kind: "text", nko: SYLLABIC_N });
       i++;
       continue;
     }
     if (c in LATIN_CONSONANTS) {
-      out += LATIN_CONSONANTS[c];
+      units.push({ kind: "consonant", nko: LATIN_CONSONANTS[c]! });
       i++;
       continue;
     }
     if (c in PUNCT) {
-      out += PUNCT[c];
+      units.push({ kind: "text", nko: PUNCT[c]! });
       i++;
       continue;
     }
@@ -207,11 +269,37 @@ export function toNkoDetailed(
         message: `No N'Ko letter for '${c}' yet: left as is.`,
       });
     }
-    out += c;
+    units.push({ kind: "text", nko: c });
     i++;
   }
 
+  if (opts.elideVowels) dropRepeatedVowels(units, warnings);
+
+  let out = "";
+  let missingTones = 0;
+  for (const u of units) {
+    if (u.kind !== "vowel") {
+      out += u.nko;
+      continue;
+    }
+    if (u.dropped) continue;
+    let mark = "";
+    if (u.tone) mark = u.long ? LONG_MARKS[u.tone] : SHORT_MARKS[u.tone];
+    else {
+      missingTones++;
+      if (u.long) {
+        warnings.push({
+          index: u.index,
+          char: u.latin,
+          message: "Long vowel without a tone: the tone mark must be added by hand.",
+        });
+      }
+    }
+    out += LATIN_VOWELS[u.latin]! + (u.nasal ? NASALIZATION : "") + mark;
+  }
+
   if (opts.digits) out = toNkoDigits(out);
+  warnings.sort((a, b) => a.index - b.index);
   return { text: out.normalize("NFC"), warnings, missingTones };
 }
 

@@ -1,16 +1,7 @@
 {
   "name": "nko-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "N'Ko and Bambara toolkit: N'Ko ↔ Latin transliteration, tones, digits, RTL helpers. Zero dependencies.",
-  "main": "dist/index.js",
-  "directories": {
-    "test": "test"
-  },
-  "scripts": {
-    "build": "tsc",
-    "test": "vitest run",
-    "prepublishOnly": "npm run build && npm test"
-  },
   "keywords": [
     "nko",
     "n'ko",
@@ -24,26 +15,46 @@
   ],
   "author": "Hamed Domo Ouologuem",
   "license": "MIT",
-  "devDependencies": {
-    "typescript": "^5.9.3",
-    "vitest": "^2.1.9"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MomoOuologuem/nko-kit.git"
   },
   "type": "module",
-  "types": "dist/index.d.ts",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist"
   ],
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/MomoOuologuem/nko-kit"
-  },
+  "sideEffects": false,
   "engines": {
     "node": ">=18"
+  },
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.json && tsc -p tsconfig.cjs.json && node scripts/mark-cjs.mjs",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build && npm test && npm run test:dist",
+    "clean": "node scripts/clean.mjs",
+    "test:dist": "node scripts/check-dist.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
   }
 }
