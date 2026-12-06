@@ -30,7 +30,10 @@ export interface ToLatinOptions {
 }
 
 export interface Warning {
-  /** Index of the unit in the source text (in code points). */
+  /**
+   * Index of the character the warning is about, counted in code points
+   * of the source text after NFC normalization.
+   */
   index: number;
   char: string;
   message: string;
@@ -53,6 +56,7 @@ function tokenize(source: string): Unit[] {
   const units: Unit[] = [];
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i]!;
+    const start = i;
     if (ch in VOWELS || ch === SYLLABIC_N) {
       let tone: ToneMark | undefined;
       let nasal = false;
@@ -67,8 +71,8 @@ function tokenize(source: string): Unit[] {
       }
       units.push(
         ch === SYLLABIC_N
-          ? { kind: "syllabicN", tone, nasal, index: i }
-          : { kind: "vowel", base: VOWELS[ch]!, tone, nasal, index: i },
+          ? { kind: "syllabicN", tone, nasal, index: start }
+          : { kind: "vowel", base: VOWELS[ch]!, tone, nasal, index: start },
       );
     } else if (ch in CONSONANTS) {
       let dotted = false;
@@ -76,7 +80,7 @@ function tokenize(source: string): Unit[] {
         dotted = true;
         i++;
       }
-      units.push({ kind: "consonant", base: ch, dotted, index: i });
+      units.push({ kind: "consonant", base: ch, dotted, index: start });
     } else if (ch === DAGBASINNA) {
       units.push({ kind: "noVowel", index: i });
     } else if (DROPPED.has(ch)) {

@@ -1,5 +1,7 @@
 # nko-kit ߒߞߏ
 
+[![CI](https://github.com/MomoOuologuem/nko-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/MomoOuologuem/nko-kit/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/nko-kit.svg)](https://www.npmjs.com/package/nko-kit)
+
 Boîte à outils TypeScript pour le N'Ko et le bambara : passer du N'Ko à l'alphabet latin et inversement, gérer les tons, les chiffres et l'affichage de droite à gauche. Zéro dépendance.
 
 *A TypeScript toolkit for N'Ko and Bambara: N'Ko ↔ Latin transliteration, tones, digits and right-to-left display. Zero dependencies. [English below](#english).*

@@ -93,7 +93,17 @@ export function toNkoDetailed(
   options: ToNkoOptions = {},
 ): ToNkoResult {
   const opts = { digits: true, ...options };
-  const chars = Array.from(source.normalize("NFD").toLowerCase());
+  // Work on decomposed, lower-case text so accents can be read as tone
+  // marks, but remember where each piece came from in the NFC text so
+  // warning indices match what toLatinDetailed reports.
+  const chars: string[] = [];
+  const origin: number[] = [];
+  Array.from(source.normalize("NFC")).forEach((ch, pos) => {
+    for (const piece of ch.normalize("NFD").toLowerCase()) {
+      chars.push(piece);
+      origin.push(pos);
+    }
+  });
   const warnings: Warning[] = [];
   let missingTones = 0;
   let out = "";
@@ -133,7 +143,7 @@ export function toNkoDetailed(
         missingTones++;
         if (long) {
           warnings.push({
-            index: start,
+            index: origin[start]!,
             char: c,
             message: "Long vowel without a tone: the tone mark must be added by hand.",
           });
@@ -169,13 +179,13 @@ export function toNkoDetailed(
       continue;
     }
     if (two === "sh") {
-      warnings.push({ index: i, char: "sh", message: "'sh' written as \u07DB (s): check." });
+      warnings.push({ index: origin[i]!, char: "sh", message: "'sh' written as \u07DB (s): check." });
       out += "\u07DB";
       i += 2;
       continue;
     }
     if (c === "ŋ") {
-      warnings.push({ index: i, char: c, message: "'ŋ' written as \u07D2: check." });
+      warnings.push({ index: origin[i]!, char: c, message: "'ŋ' written as \u07D2: check." });
       out += SYLLABIC_N;
       i++;
       continue;
@@ -192,7 +202,7 @@ export function toNkoDetailed(
     }
     if (isLetter(c)) {
       warnings.push({
-        index: i,
+        index: origin[i]!,
         char: c,
         message: `No N'Ko letter for '${c}' yet: left as is.`,
       });

@@ -101,3 +101,74 @@ describe("toNko (assisted)", () => {
     expect(r.warnings.some((w) => w.char === "z")).toBe(true);
   });
 });
+
+describe("warning indices", () => {
+  it("toLatin points at the letter, not at its marks", () => {
+    // ߜ + double dot above: the warning is about ߜ at index 0.
+    const r = toLatinDetailed("ߜ߳ߊ");
+    expect(r.warnings[0]!.index).toBe(0);
+    // ߓ ߊ ߫ space ߜ: ߜ is the 5th code point.
+    expect(toLatinDetailed("ߓߊ߫ ߜߏ").warnings[0]!.index).toBe(4);
+  });
+
+  it("toNko counts positions in the NFC text, not in its decomposition", () => {
+    // "bá z": á is one code point in NFC, so z is at index 3.
+    const r = toNkoDetailed("bá z");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]!.index).toBe(3);
+    expect(toNkoDetailed("BÁ Z").warnings[0]!.index).toBe(3);
+  });
+
+  it("toNko long vowel warning points at the vowel", () => {
+    const r = toNkoDetailed("baa");
+    expect(r.warnings[0]!.index).toBe(1);
+  });
+});
+
+describe("round trips", () => {
+  it("every Latin consonant survives Latin → N'Ko → Latin", () => {
+    for (const c of "bptjcdrsfklmɲnhwy") {
+      expect(toLatin(toNko(`${c}a`))).toBe(`${c}a`);
+    }
+  });
+
+  it("common Bambara words survive Latin → N'Ko → Latin", () => {
+    // Everyday words in the official Latin orthography, written without
+    // tones as they usually are. This checks the two converters agree; it
+    // does not claim how a fluent writer would spell them in N'Ko.
+    const words = [
+      "i ni ce",
+      "i ni sogoma",
+      "bamanankan",
+      "mali",
+      "dugu",
+      "muso",
+      "cɛ",
+      "ji",
+      "mɔgɔ",
+      "denmisɛn",
+      "kɔnɔ",
+      "jamana",
+      "sɛbɛn",
+    ];
+    for (const w of words) {
+      expect(toLatin(toNko(w))).toBe(w);
+    }
+  });
+
+  it("a long vowel without a tone loses its length, with a warning", () => {
+    // N'Ko writes length with the long tone marks, so without a tone
+    // "baara" cannot keep its long vowel.
+    const r = toNkoDetailed("baara");
+    expect(toLatin(r.text)).toBe("bara");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]!.char).toBe("a");
+  });
+
+  it("common words round-trip with tones written as accents", () => {
+    for (const w of ["bámànànkàn", "dúgú", "mùsó", "báara"]) {
+      const nfc = w.normalize("NFC");
+      expect(toLatin(toNko(nfc), { tones: "accents" })).toBe(nfc);
+    }
+  });
+});
