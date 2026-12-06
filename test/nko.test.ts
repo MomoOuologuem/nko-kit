@@ -13,6 +13,7 @@ import {
   toNko,
   toNkoDetailed,
   toNkoDigits,
+  untonedWords,
 } from "../src/index.js";
 
 describe("text utilities", () => {
@@ -317,5 +318,149 @@ describe("toNko option legacyLatin", () => {
     expect(toNko("d\u00F2g\u00F2", { legacyLatin: true, elideVowels: true })).toBe(
       toNko("dɔgɔ", { elideVowels: true }),
     );
+  });
+});
+
+describe("toNko and application texts", () => {
+  it("leaves printf variables untouched, digits included", () => {
+    // ߌ ߞߊ %1$s ߥߋߟߋ
+    expect(toNko("I ka %1$s wele")).toBe("\u07CC \u07DE\u07CA %1$s \u07E5\u07CB\u07DF\u07CB");
+    for (const v of ["%s", "%d", "%1$s", "%2$d", "%@", "%1$@", "%.2f", "%05d", "%lld", "%%", "%(name)s", "%{name}"]) {
+      expect(toNko(`ka ${v} ye`)).toBe(`${toNko("ka")} ${v} ${toNko("ye")}`);
+    }
+  });
+
+  it("treats a percent sign followed by a space as text", () => {
+    expect(toNko("20 % jɛgɛ")).toBe(`${toNko("20")} % ${toNko("jɛgɛ")}`);
+  });
+
+  it("leaves braces holding a name, a number or a format untouched", () => {
+    for (const v of ["{{name}}", "{{count, number}}", "{}", "{0}", "{name}", "{ $name }", "{0:N2}", "{:?}", "{0, number}"]) {
+      expect(toNko(`${v} ka na`)).toBe(`${v} ${toNko("ka na")}`);
+    }
+  });
+
+  it("converts the text of ICU sub-messages", () => {
+    expect(toNko("{# don}")).toBe(`{# ${toNko("don")}}`);
+  });
+
+  it("leaves escapes, tags, comments and entities untouched", () => {
+    const bs = String.fromCharCode(92); // backslash
+    for (const e of [`${bs}n`, `${bs}'`, `${bs}"`, `${bs}${bs}`, `${bs}u00A0`]) {
+      expect(toNko(`bolo${e}ka`)).toBe(`${toNko("bolo")}${e}${toNko("ka")}`);
+    }
+    expect(toNko("<b>muso</b>")).toBe(`<b>${toNko("muso")}</b>`);
+    expect(toNko('<xliff:g id="n">%1$s</xliff:g> ka na')).toBe(
+      `<xliff:g id="n">%1$s</xliff:g> ${toNko("ka na")}`,
+    );
+    expect(toNko("<!-- note --> ka")).toBe(`<!-- note --> ${toNko("ka")}`);
+    expect(toNko("a &amp; b&#160;")).toBe(`${toNko("a")} &amp; ${toNko("b")}&#160;`);
+  });
+
+  it("leaves links and e-mail addresses untouched, but not a final punctuation mark", () => {
+    expect(toNko("Taa https://gundo.ml/a, ka segin")).toBe(
+      `${toNko("Taa")} https://gundo.ml/a${toNko(", ka segin")}`,
+    );
+    expect(toNko("www.gundo.ml")).toBe("www.gundo.ml");
+    expect(toNko("awa@gundo.ml ka")).toBe(`awa@gundo.ml ${toNko("ka")}`);
+  });
+
+  it("keeps what the keep option lists", () => {
+    expect(toNko("Gundo ka SMS ci", { keep: ["Gundo", /\b[A-Z]{2,}\b/] })).toBe(
+      `Gundo ${toNko("ka")} SMS ${toNko("ci")}`,
+    );
+    // A string matches exactly: its dot is not a regex wildcard.
+    expect(toNko("a.b ab", { keep: ["a.b"] })).toBe(`a.b ${toNko("ab")}`);
+    expect(toNko("axb", { keep: ["a.b"] })).toBe(toNko("axb"));
+  });
+
+  it("placeholders: false gives the 0.2 behaviour", () => {
+    // ߌ ߞߊ %߁$ߛ ߥߋߟߋ
+    expect(toNko("I ka %1$s wele", { placeholders: false })).toBe(
+      "\u07CC \u07DE\u07CA %\u07C1$\u07DB \u07E5\u07CB\u07DF\u07CB",
+    );
+  });
+
+  it("counts warning positions in the whole text", () => {
+    const r = toNkoDetailed("%1$s z");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]!.index).toBe(5);
+  });
+});
+
+describe("toNko option lexicon", () => {
+  // mùsó as written in r12a's notes on Bambara. Other tones in these tests
+  // only exercise the mechanism.
+  const lexicon = { muso: "mùsó" };
+
+  it("adds the tones of the words it knows", () => {
+    const r = toNkoDetailed("Muso ni cɛ", { lexicon });
+    expect(r.text).toBe(`${toNko("mùsó")} ${toNko("ni cɛ")}`);
+    expect(r.missingTones).toBe(2);
+  });
+
+  it("matches keys without case or tone accents", () => {
+    expect(toNko("MUSO", { lexicon: { "MÚSÓ": "mùsó" } })).toBe(toNko("mùsó"));
+  });
+
+  it("uses an N'Ko value as it is", () => {
+    const nko = "\u07E1\u07CE\u07EC\u07DB\u07CF\u07EB"; // ߡߎ߬ߛߏ߫
+    expect(toNko("muso ka", { lexicon: { muso: nko } })).toBe(`${nko} ${toNko("ka")}`);
+  });
+
+  it("lets a word written with tones keep its own", () => {
+    expect(toNko("músò", { lexicon })).toBe(toNko("músò"));
+  });
+
+  it("reads the older spelling before the lookup, and the value in the current one", () => {
+    // With legacyLatin, sèbèn is sɛbɛn; in the value, accents are tones.
+    const lex = { "sɛbɛn": "sɛ\u0300bɛ\u0301n" };
+    expect(toNko("sèbèn", { legacyLatin: true, lexicon: lex })).toBe(toNko("sɛ\u0300bɛ\u0301n"));
+  });
+
+  it("works with elideVowels", () => {
+    const r = toNkoDetailed("bolo", { lexicon: { bolo: "bóló" }, elideVowels: true });
+    expect(r.text).toBe(toNko("bóló", { elideVowels: true }));
+    expect(r.warnings).toHaveLength(0);
+  });
+
+  it("points warnings from a lexicon value at the start of the word", () => {
+    const r = toNkoDetailed("i sa", { lexicon: { sa: "shá" } });
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]!.index).toBe(2);
+  });
+
+  it("never looks inside variables", () => {
+    expect(toNko("{muso} muso", { lexicon })).toBe(`{muso} ${toNko("mùsó")}`);
+  });
+});
+
+describe("untonedWords", () => {
+  it("lists each word without tones once, in order", () => {
+    expect(untonedWords("I ka muso wele, muso!")).toEqual(["i", "ka", "muso", "wele"]);
+  });
+
+  it("leaves out words the lexicon or the text gives tones to", () => {
+    expect(untonedWords("muso ni cɛ bá", { lexicon: { muso: "mùsó" } })).toEqual(["ni", "cɛ"]);
+    expect(untonedWords("muso", { lexicon: { muso: "\u07E1\u07CE\u07EC\u07DB\u07CF\u07EB" } })).toEqual([]);
+  });
+
+  it("keeps words whose tones are incomplete, under their key", () => {
+    expect(untonedWords("músó bàla")).toEqual(["bala"]);
+    expect(untonedWords("muso", { lexicon: { muso: "muso" } })).toEqual(["muso"]);
+  });
+
+  it("skips variables, markup and words without a vowel", () => {
+    expect(untonedWords("%1$s {{name}} <b>n</b> ye")).toEqual(["ye"]);
+  });
+
+  it("gives the words a lexicon needs to remove every missing tone", () => {
+    const text = "I ka muso wele";
+    // Fake tones (all high), only to test the round trip.
+    const lexicon = Object.fromEntries(
+      untonedWords(text).map((w) => [w, w.replace(/[aeiouɛɔ]/gu, (v) => v + "\u0301")]),
+    );
+    expect(toNkoDetailed(text, { lexicon }).missingTones).toBe(0);
+    expect(untonedWords(text, { lexicon })).toEqual([]);
   });
 });

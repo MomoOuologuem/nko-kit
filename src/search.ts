@@ -26,7 +26,7 @@ export function searchKey(text: string): string {
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[ɛɔɲŋ]/gu, (ch) => FOLD[ch]!)
-    .replace(/['`´‘’ʼ]/gu, "")
+    .replace(/['`\u00B4\u2018\u2019\u02BC]/gu, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }

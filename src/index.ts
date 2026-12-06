@@ -21,6 +21,7 @@ export {
 export {
   toNko,
   toNkoDetailed,
+  untonedWords,
   type ToNkoOptions,
   type ToNkoResult,
 } from "./toNko.js";

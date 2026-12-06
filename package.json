@@ -1,6 +1,6 @@
 {
   "name": "nko-kit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "N'Ko and Bambara toolkit: N'Ko ↔ Latin transliteration, tones, digits, RTL helpers. Zero dependencies.",
   "keywords": [
     "nko",
