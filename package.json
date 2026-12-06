@@ -1,0 +1,49 @@
+{
+  "name": "nko-kit",
+  "version": "0.1.0",
+  "description": "N'Ko and Bambara toolkit: N'Ko ↔ Latin transliteration, tones, digits, RTL helpers. Zero dependencies.",
+  "main": "dist/index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": [
+    "nko",
+    "n'ko",
+    "bambara",
+    "bamanankan",
+    "manding",
+    "mali",
+    "transliteration",
+    "rtl",
+    "africa"
+  ],
+  "author": "Hamed Domo Ouologuem",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  },
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MomoOuologuem/nko-kit"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
